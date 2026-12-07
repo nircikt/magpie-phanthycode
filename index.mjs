@@ -16,7 +16,6 @@
 //   ② authorize() 必须立刻返回 —— 等用户在 callback() 里等，不要在这里 await。
 //   ③ refresh 的返回值是**合并**进旧记录的 —— 没给旧字段就等于把它们清空。
 
-import { readFileSync } from "node:fs"
 import { ApiError, TIMEOUT, asSignInExpired, isAuthFailure } from "./src/api.mjs"
 import { catalogEntries } from "./src/catalog.mjs"
 import { createCatalogCache } from "./src/catalog-cache.mjs"
@@ -29,6 +28,7 @@ import {
   REFRESH_LEAD_MS,
   SDK,
   staticModels,
+  WEBSITE,
 } from "./src/context.mjs"
 import { looksLikeIdentifier } from "./src/account-name.mjs"
 import { accountScopeOf, fingerprint, metadataWithIdentity, uidOf } from "./src/credential.mjs"
@@ -225,14 +225,13 @@ export const PhanthyCodeAuthPlugin = async (_ctx = {}, _options = {}) => {
   return {
     config: async (cfg) => {
       cfg.provider ??= {}
-      const PROVIDER_WEBSITE = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).magpie.providers.phanthycode.website
       cfg.provider[PROVIDER] ??= {
         name: PROVIDER_NAME,
         npm: SDK,
         api: BASE,
         models: staticModels(),
       }
-      cfg.provider[PROVIDER].website ??= PROVIDER_WEBSITE
+      cfg.provider[PROVIDER].website ??= WEBSITE
     },
 
     auth: {

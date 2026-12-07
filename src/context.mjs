@@ -6,6 +6,8 @@ export const PROVIDER_NAME = "PhanthyCode 一体化"
 
 export const BASE = "https://code.phanthy.com"
 
+export const WEBSITE = "https://code.phanthy.com"
+
 export const SDK = "@ai-sdk/anthropic"
 
 export const REFRESH_LEAD_MS = 5 * 60_000

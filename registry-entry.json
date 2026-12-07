@@ -1,0 +1,11 @@
+{
+  "package": "magpie-phanthycode-suite",
+  "name": "PhanthyCode 一体化",
+  "providers": [
+    "phanthycode"
+  ],
+  "summary": {
+    "en": "One plugin for PhanthyCode on code.phanthy.com: three ways to sign in, the account's own model catalog, points balance and expiring points, daily check-in, activity totals and signed inference — the desktop client is not required.",
+    "zh": "PhanthyCode（code.phanthy.com）一体化 plugins：三种登录方式、账号自己的模型目录、积分与临期积分、每日签到、活动汇总、签名推理，全程不需要桌面端。"
+  }
+}

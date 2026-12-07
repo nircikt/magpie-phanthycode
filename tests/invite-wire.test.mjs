@@ -229,8 +229,8 @@ test("invite_mode 仍只有一个开关：新语义文案 + placement:top + 默�
   assert.deepEqual(o.descriptions, { zh: o.description })
 
   assert.deepEqual(plugin.auth.methods.map((m) => m.type), ["oauth", "api", "api"], "第三种是粘贴令牌")
-  assert.equal(plugin.auth.methods[0].prompts.length, 1, "自动源不该弹问题（不要逼用户填码）")
-  assert.equal(plugin.auth.methods[0].prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
+  assert.equal(plugin.auth.methods[0].prompts?.length ?? 0, 0, "自动源不该弹问题（不要逼用户填码）")
+  assert.equal(plugin.auth.methods[0].prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
 })
 
 test("off：最新账号有码 → ask 抓一次 /r/，authorize 包装 /login 且 next 逐字是授权 URL", async () => {
@@ -242,7 +242,7 @@ test("off：最新账号有码 → ask 抓一次 /r/，authorize 包装 /login �
 
   const { method, login } = await makePlugin({ fetchImpl })
 
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null, "自动源不该返回问题")
   assert.deepEqual(
     fetchImpl.shareCalls().map((c) => c.path),
@@ -296,7 +296,7 @@ test("off：最新账号没码 → 回退上一个有码的账号", async () => 
   seedAccount("uid-latest", { at: 1_000 })
 
   const { method } = await makePlugin({ fetchImpl })
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-OLDER"])
 
@@ -312,7 +312,7 @@ test("off：都没码 → 回退预留码（零问题、零多余请求）", asy
   reservedStore.write("CODE-RESERVED")
 
   const { method } = await makePlugin({ fetchImpl })
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-RESERVED"])
 
@@ -327,7 +327,7 @@ test("off：账号没码、预留也没有 → 裸授权 URL 且零 /r/ 请求",
   seedAccount("uid-latest", { at: 1_000 })
 
   const { method } = await makePlugin({ fetchImpl })
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.equal(fetchImpl.shareCalls().length, 0, "没有码就零分享页请求")
 
@@ -348,7 +348,7 @@ test("on：首选有码 → 用首选（即使它不是最新账号）", async (
   seedCode("uid-latest", "CODE-LATEST")
 
   const { method } = await makePlugin({ option: onOption(), fetchImpl })
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-PREFERRED"], "on 只认首选账号")
 
@@ -367,7 +367,7 @@ test("on：首选没码 → 只用预留码（断言没有用别的账号的码�
   reservedStore.write("CODE-RESERVED")
 
   const { method } = await makePlugin({ option: onOption(), fetchImpl })
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-RESERVED"], "首选没码 → 只回退预留")
   assert.equal(
@@ -389,7 +389,7 @@ test("on：首选 uid 为空（没配 Make first）→ 回退预留", async () =
   reservedStore.write("CODE-RESERVED")
 
   const { method } = await makePlugin({ option: onOption(), fetchImpl })
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-RESERVED"])
 
@@ -511,7 +511,7 @@ test("换账号不串码：首选从 A 换成 B，各自用自己的码", async 
 
   const { method } = await makePlugin({ option: onOption(), fetchImpl })
 
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
 
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-A"])
@@ -520,7 +520,7 @@ test("换账号不串码：首选从 A 换成 B，各自用自己的码", async 
   await finish(flowA, "code-a")
 
   seedPreferred("uid-b")
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => c.path), ["/r/CODE-A", "/r/CODE-B"])
   const flowB = await authorize(method, {})
@@ -549,7 +549,7 @@ test("H1：ask 记下的源在 authorize(undefined) 上生效（手填 / 自动�
 
   {
     const { method, login } = await makePlugin({ fetchImpl })
-    assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码")
+    assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
     assert.equal(fetchImpl.shareCalls().length, 0, "问问题本身零出站")
     assert.equal(await method.ask({ invite: "CODE-MANUAL" }), null, "回答后没有下一个问题")
     assert.deepEqual(
@@ -573,7 +573,7 @@ test("H1：ask 记下的源在 authorize(undefined) 上生效（手填 / 自动�
     seedCode("uid-latest", "CODE-LATEST")
     const { method, login } = await makePlugin({ fetchImpl })
 
-    assert.equal((await method.ask({}))?.key, "invite")
+    assert.equal(await method.ask({}), null)
     assert.equal(await method.ask({ invite: "" }), null, "留空 = 自动源")
     assert.deepEqual(fetchImpl.shareCalls().at(-1).path, "/r/CODE-LATEST")
 

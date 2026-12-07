@@ -1,6 +1,6 @@
 {
   "name": "magpie-phanthycode",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "PhanthyCode 一体化 magpie 插件：登录、模型目录、积分额度、每日签到、活动汇总与推理直连，全部在一个包里",
   "repository": {
     "type": "git",

@@ -234,8 +234,8 @@ test("off（无 magpie 上下文）：用户手填合法码 → ask 抓且仅抓
   const fetchImpl = makeFetch({ share: () => ({ status: 200, body: shareHtml(state) }) })
   const { method, login } = await makePlugin({ fetchImpl })
 
-  assert.equal(method.prompts.length, 1, "自动源不弹邀请码问题（不能打断加号流程）")
-  assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
+  assert.equal(method.prompts?.length ?? 0, 0, "自动源不弹邀请码问题（不能打断加号流程）")
+  assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
 
   assert.equal(await method.ask({ invite: "USERCODE-OFF1" }), null, "问完就返回 null")
   assert.equal(fetchImpl.shareCalls().length, 1, "手填码 → 抓且仅抓一次分享页")
@@ -279,10 +279,10 @@ test("off + 未填码 + 无账号源：裸授权 URL 且零 /r/ 请求", async (
   const fetchImpl = makeFetch()
   const { method, login } = await makePlugin({ fetchImpl })
 
-  assert.equal(method.prompts.length, 1, "没有源也不弹问题（照常登录）")
+  assert.equal(method.prompts?.length ?? 0, 0, "没有源也不弹问题（照常登录）")
 
-  assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null, "没有下一个问题")
   assert.equal(fetchImpl.shareCalls().length, 0, "没有源就零分享页请求")
 
@@ -323,10 +323,10 @@ test("无 magpie 上下文安全：{} / null / 空 option / 非布尔值都按 o
       isolatedLogin: fakeIsolatedLogin(),
     })
     const method = plugin.auth.methods[0]
-    assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+    assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
     assert.equal(await method.ask({ invite: "" }), null, `ctx=${JSON.stringify(ctx)} 必须按 off`)
-    assert.equal(method.prompts.length, 1)
-    assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
+    assert.equal(method.prompts?.length ?? 0, 0)
+    assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
   }
 })
 
@@ -350,9 +350,9 @@ test("宿主 option 抛错 / 不是函数：按 off 处理，prompts / ask / aut
     const plugin = await PhanthyCodeAuthPlugin(ctx, { fetch: fetchImpl, isolatedLogin: login })
     const method = plugin.auth.methods[0]
 
-    assert.equal(method.prompts.length, 1, "option 抛错时按 off：不显示邀请码问题")
-    assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
-    assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+    assert.equal(method.prompts?.length ?? 0, 0, "option 抛错时按 off：不显示邀请码问题")
+    assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
+    assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
     assert.equal(await method.ask({ invite: "" }), null, "option 抛错时 ask 立刻返回 null")
     assert.equal(await method.ask({ invite: "bad code" }), null)
 
@@ -378,9 +378,9 @@ test("on：自动源不弹问题；首选账号有码 → ask 只抓一次 /r/<�
   const fetchImpl = makeFetch({ share: () => ({ status: 200, body: shareHtml(state) }) })
   const { method, login } = await makePlugin({ option: onOption(), fetchImpl })
 
-  assert.equal(method.prompts.length, 1, "自动源不弹问题")
-  assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(method.prompts?.length ?? 0, 0, "自动源不弹问题")
+  assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null, "没有下一个问题")
   assert.deepEqual(
     fetchImpl.shareCalls().map((c) => new URL(c.url).pathname),
@@ -624,16 +624,16 @@ test("开关实时读取：同一个工厂实例上切换立即生效，不用�
   const fetchImpl = makeFetch({ share: (path) => ({ status: 200, body: shareHtml(states[path] ?? "rs1.toggle.other") }) })
   const { method, login } = await makePlugin({ option: () => on, fetchImpl })
 
-  assert.equal(method.prompts.length, 1, "自动源不弹问题")
-  assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(method.prompts?.length ?? 0, 0, "自动源不弹问题")
+  assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(fetchImpl.shareCalls().map((c) => new URL(c.url).pathname), ["/r/CODE-LATEST"], "off = 最新账号")
 
   on = true
-  assert.equal(method.prompts.length, 1, "getter 实时读开关：仍然不弹问题（自动源）")
-  assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(method.prompts?.length ?? 0, 0, "getter 已移除：浏览器登录不弹任何问题")
+  assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(
     fetchImpl.shareCalls().map((c) => new URL(c.url).pathname),
@@ -647,9 +647,9 @@ test("开关实时读取：同一个工厂实例上切换立即生效，不用�
   await finish(flowOn, "code-toggle-on")
 
   on = false
-  assert.equal(method.prompts.length, 1, "关闭时同样不弹问题")
-  assert.equal(method.prompts[0]?.key, "invite", "邀请码问题可留空 = 自动源")
-  assert.equal((await method.ask({}))?.key, "invite", "第一次必须问邀请码（可留空）")
+  assert.equal(method.prompts?.length ?? 0, 0, "关闭时同样不弹问题")
+  assert.equal(method.prompts?.[0]?.key, undefined, "不再有邀请码问题（自动源仍在后台生效）")
+  assert.equal(await method.ask({}), null, "浏览器登录不再弹邀请码问题")
   assert.equal(await method.ask({ invite: "" }), null)
   assert.deepEqual(
     fetchImpl.shareCalls().map((c) => new URL(c.url).pathname),

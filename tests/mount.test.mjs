@@ -131,6 +131,15 @@ test("authorize 是 async 且立刻返回：本机导入默认关闭时给出可
   assert.match(imported.error, /本机没有可导入的云端登录/, "失败说明要说清缺什么")
 })
 
+test("浏览器登录不弹邀请码输入框：点登录直接开授权窗口", async () => {
+  const plugin = await PhanthyCodeAuthPlugin({ client: {} })
+  const oauth = plugin.auth.methods[0]
+  assert.equal(oauth.type, "oauth")
+  assert.equal(oauth.prompts, undefined, "没有 prompts，宿主不会渲染输入步骤")
+  assert.equal(await oauth.ask({}), null, "宿主第一步问问题就直接结束，不弹邀请码框")
+  assert.equal(await oauth.ask({ invite: "" }), null, "显式留空也不再弹")
+})
+
 test("loader() 给 baseURL / apiKey / fetch；未登录返回空对象", async () => {
   const plugin = await PhanthyCodeAuthPlugin({ client: {} })
   const out = await plugin.auth.loader(async () => ({ type: "oauth", access: "access-token" }), { id: "xxx" })

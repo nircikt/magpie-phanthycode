@@ -264,12 +264,12 @@ export const PhanthyCodeAuthPlugin = async (_ctx = {}, _options = {}) => {
           type: "oauth",
           label: "浏览器登录",
 
-          get prompts() {
-            return [invitePrompt()]
-          },
-
+          // 邀请码不再单独占一步：点「浏览器登录」直接开授权窗口，不再先弹输入框。
+          // 邀请链接仍在后台自动带上（最新注册账号 / magpie 首选账号 / 预留码）。
+          // ask 只对「显式传了 invite」的调用保留兼容（脚本 / 旧自动化仍可用）；
+          // 宿主第一步给的是空 inputs，这里直接返回 null 收尾，于是不弹任何问题。
           async ask(inputs) {
-            if (!hasInput(inputs, INVITE_INPUT_KEY)) return invitePrompt()
+            if (!hasInput(inputs, INVITE_INPUT_KEY)) return null
 
             const source = resolveInviteSource(inputs)
             pendingInviteSource = source

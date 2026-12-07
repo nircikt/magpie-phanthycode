@@ -1,5 +1,5 @@
 {
-  "package": "magpie-phanthycode-suite",
+  "package": "magpie-phanthycode",
   "name": "PhanthyCode 一体化",
   "providers": [
     "phanthycode"

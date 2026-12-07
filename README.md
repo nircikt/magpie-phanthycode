@@ -65,7 +65,7 @@ provider   phanthycode        模型名 phanthycode/<id>
 命令行：
 
 ```bash
-magpie plugin add github:nircikt/magpie-phanthycode-suite
+magpie plugin add github:nircikt/magpie-phanthycode
 ```
 
 装完在 provider 列表选 `PhanthyCode`，点登录。

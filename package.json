@@ -1,10 +1,10 @@
 {
-  "name": "magpie-phanthycode-suite",
+  "name": "magpie-phanthycode",
   "version": "1.0.0",
   "description": "PhanthyCode 一体化 magpie 插件：登录、模型目录、积分额度、每日签到、活动汇总与推理直连，全部在一个包里",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nircikt/magpie-phanthycode-suite.git"
+    "url": "git+https://github.com/nircikt/magpie-phanthycode.git"
   },
   "type": "module",
   "main": "./index.mjs",
@@ -61,8 +61,8 @@
     "publish:npm": "node scripts/publish-npm.mjs",
     "doctor": "node scripts/doctor.mjs"
   },
-  "homepage": "https://github.com/nircikt/magpie-phanthycode-suite",
+  "homepage": "https://github.com/nircikt/magpie-phanthycode",
   "bugs": {
-    "url": "https://github.com/nircikt/magpie-phanthycode-suite/issues"
+    "url": "https://github.com/nircikt/magpie-phanthycode/issues"
   }
 }

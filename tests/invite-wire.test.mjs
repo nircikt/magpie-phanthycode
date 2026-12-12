@@ -410,8 +410,8 @@ test("用户手填码优先于自动源；填 0 / 1 沿用预留", async () => {
   assert.equal(await method.ask({ invite: "1" }), null)
   assert.deepEqual(
     fetchImpl.shareCalls().map((c) => c.path),
-    ["/r/CODE-LATEST", "/r/CODE-LATEST"],
-    "0 / 1 = 自动源（最新账号），不是沿用预留码",
+    ["/r/CODE-LATEST"],
+    "0 / 1 = 自动源（最新账号），同一源重复 ask 只抓一次，不是沿用预留码",
   )
 
   assert.equal(await method.ask({ invite: "CODE-TYPED" }), null)

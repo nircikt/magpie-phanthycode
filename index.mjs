@@ -209,6 +209,7 @@ export const PhanthyCodeAuthPlugin = async (_ctx = {}, _options = {}) => {
   const inviteHarvestAttempts = new Map()
 
   let pendingInviteSource = null
+let referralFetchedFor = ""
 
   const inviteHarvestLock = createRefreshLock({ replayMs: 0 })
 
@@ -269,11 +270,23 @@ export const PhanthyCodeAuthPlugin = async (_ctx = {}, _options = {}) => {
           // ask 只对「显式传了 invite」的调用保留兼容（脚本 / 旧自动化仍可用）；
           // 宿主第一步给的是空 inputs，这里直接返回 null 收尾，于是不弹任何问题。
           async ask(inputs) {
-            if (!hasInput(inputs, INVITE_INPUT_KEY)) return null
+            // 1.0.2：宿主 1.0.1 起删掉 prompts，authorize 前只会给空 inputs。
+            // 旧版在这里直接 return null，导致自动邀请源永远不被解析／不抓 referral_state，
+            // GUI 新注册账号全部丢邀请关系。现在无显式 invite 也照常解析自动源并抓 state，
+            // 只在有显式 invite 时覆盖 pendingInviteSource，最后仍返回 null（不弹问题）。
+            const explicit = hasInput(inputs, INVITE_INPUT_KEY)
+              && String(inputs?.[INVITE_INPUT_KEY] ?? "").trim() !== ""
+              && String(inputs?.[INVITE_INPUT_KEY] ?? "").trim() !== "0"
+              && String(inputs?.[INVITE_INPUT_KEY] ?? "").trim() !== "1"
 
             const source = resolveInviteSource(inputs)
+            // 自动源每次 ask 都重算：开关（邀请模式 / 首选账号）随时可能变，
+            // 沿用上一次缓存的源会让 authorize 拿错账号的码。
             pendingInviteSource = source
             if (!source.code) return null
+            // 同一自动源重复 ask（宿主可能重试）只抓一次分享页，避免多余出站与重复写入。
+            if (!explicit && referralFetchedFor === source.code) return null
+            referralFetchedFor = source.code
 
             const { state: referralState, reason, status } = await fetchReferralState({
               base: BASE,
@@ -630,6 +643,9 @@ export const PhanthyCodeAuthPlugin = async (_ctx = {}, _options = {}) => {
             }
             for (const [key, value] of incoming) {
               const lower = key.toLowerCase()
+              // 宿主内部头（x-magpie-caller-agent / -name / -via）只用于 magpie 本地路由，
+              // 绝不能写进第三方上游日志。1.0.2：按前缀丢弃，避免新增宿主头时再次漏过。
+              if (lower.startsWith("x-magpie-")) continue
               if (HOST_HEADERS_TO_DROP.includes(lower)) continue
               headers[lower] = value
             }
@@ -1134,6 +1150,7 @@ export const PhanthyCodeAuthPlugin = async (_ctx = {}, _options = {}) => {
     const hasTypedCode = hasInput(inputs, INVITE_INPUT_KEY) && typed !== "" && typed !== "0" && typed !== "1"
     const source = hasTypedCode ? resolveInviteSource(inputs) : (pendingInviteSource ?? resolveInviteSource(inputs))
     pendingInviteSource = null
+    referralFetchedFor = ""
 
     if (!source.code) {
       return {

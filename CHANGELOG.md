@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.0.4 — 2026-12-14
+
+修 1.0.3 引入的 `scripts/verify-release.mjs` 两处误判（发布门自身缺陷，不影响插件运行时）。
+
+- **未登录 provider 被判未注册**：第 6 项原先只查 `magpie providers` 表格，而该表格不列未登录 provider，导致刚装好、尚未登录的 provider 被误判失败。现表格查不到时回退 `plugin list --json` 权威注册视图，命中即通过并注明「未登录，providers 表格不列」。
+- **`plugin list --json` 输出溢出**：该命令带全部工具 schema，远超 `execFileSync` 默认 1MB `maxBuffer`，抛 `ENOBUFS` 使 JSON 解析失败、provider 判定随之误判。现把 `sh` 的 `maxBuffer` 提到 64MB。
+
 ## 1.0.3 — 2026-12-14
 
 四路红队子智能体按 skill §8 审计 + lead 逐条红绿复现，修复全部已复现 bug（未证实的候选不动）。

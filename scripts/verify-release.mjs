@@ -35,7 +35,12 @@ const git = (...a) => execFileSync("git", a, { cwd: repoDir, encoding: "utf8" })
 // api.github.com usually works without the proxy while codeload/github.com git
 // transport is flaky; clear the proxy so gh reads the live refs directly.
 const sh = (cmd, args) =>
-  execFileSync(cmd, args, { encoding: "utf8", env: { ...process.env, HTTPS_PROXY: "", HTTP_PROXY: "", ALL_PROXY: "" } }).trim()
+  execFileSync(cmd, args, {
+    encoding: "utf8",
+    // `magpie plugin list --json` 带全部工具 schema，远超 execFileSync 默认 1MB，会 ENOBUFS。
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, HTTPS_PROXY: "", HTTP_PROXY: "", ALL_PROXY: "" },
+  }).trim()
 
 console.log("== 1. working tree ==")
 const dirty = git("status", "--porcelain")
@@ -108,13 +113,41 @@ try {
     const provider = lines.slice(idx + 1).find((l) => /^\s+\S+\s+\(/.test(l))
     if (provider) ok("provider: " + provider.trim())
     // 陷阱 #6：plugin on ≠ provider on（provider off → 请求全 404）。逐个核对声明的 provider 运行态开关。
+    // 注意：`magpie providers` 表格不列未登录的 provider，未登录不等于没注册。
+    // 表格查不到时回退到 `plugin list --json` 的权威注册视图，避免对未登录 provider 假阴性。
     const providerIds = Object.keys(pkg.magpie?.providers ?? {})
+    let jsonPlugins = null
+    try {
+      jsonPlugins = JSON.parse(sh("magpie", ["plugin", "list", "--json"]))
+    } catch {}
+    const jsonHasProvider = (id) => {
+      let found = false
+      const walk = (node) => {
+        if (found || node === null || typeof node !== "object") return
+        if (Array.isArray(node)) {
+          for (const v of node) walk(v)
+          return
+        }
+        if (node.id === id && (node.name || node.api || node.models)) {
+          found = true
+          return
+        }
+        for (const v of Object.values(node)) walk(v)
+      }
+      walk(jsonPlugins)
+      return found
+    }
     try {
       const provLines = sh("magpie", ["providers"]).split(/\r?\n/)
       for (const id of providerIds) {
         const pl = provLines.find((l) => new RegExp(`\\s${id}\\s`).test(l))
-        if (!pl) bad(`provider ${id} not listed by magpie providers`)
-        else check(!/switched off/.test(pl), `provider ${id} switched on`)
+        if (pl) {
+          check(!/switched off/.test(pl), `provider ${id} switched on`)
+        } else if (jsonHasProvider(id)) {
+          ok(`provider ${id} registered (未登录，providers 表格不列)`)
+        } else {
+          bad(`provider ${id} not listed by magpie providers nor plugin list --json`)
+        }
       }
     } catch (e) { bad("magpie providers failed: " + String(e.message).split("\n")[0]) }
   }

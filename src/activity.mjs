@@ -59,7 +59,12 @@ export function readRewards(body) {
 export function dailyLoginReward(rewards, { now = Date.now, offsetMinutes = 480 } = {}) {
   const bills = Array.isArray(rewards) ? rewards : Array.isArray(rewards?.bills) ? rewards.bills : []
   if (bills.length === 0) return null
-  const today = rewards?.serverDate || dayKeyOf(now(), offsetMinutes)
+  // 「今天」的口径必须和账单日同源，否则跨 UTC/UTC+8 日界会失配、丢金额。
+  // 服务端给了 server_date 就把它当锚（它本身是 UTC 日），账单也按 UTC 日比；
+  // 没给 server_date 才回退到活动时区（UTC+8）换日。
+  const serverDay = /^\d{4}-\d{2}-\d{2}$/.test(String(rewards?.serverDate ?? "")) ? String(rewards.serverDate) : ""
+  const billOffset = serverDay ? 0 : offsetMinutes
+  const today = serverDay || dayKeyOf(now(), offsetMinutes)
   for (const bill of bills) {
     if (!bill || typeof bill !== "object") continue
     const reason = String(bill.reasonCode ?? bill.reason_code ?? "")
@@ -69,7 +74,7 @@ export function dailyLoginReward(rewards, { now = Date.now, offsetMinutes = 480 
     if (!at) continue
     const ms = Date.parse(String(at))
     if (!Number.isFinite(ms)) continue
-    if (dayKeyOf(ms, offsetMinutes) === today) return bill
+    if (dayKeyOf(ms, billOffset) === today) return bill
   }
   return null
 }
@@ -105,6 +110,14 @@ export function classifyClaim({ status, body } = {}) {
   const code = String(body?.error?.code ?? body?.code ?? "")
   const message = String(body?.error?.message ?? body?.message ?? "")
   const s = Number(status)
+  // HTTP 200 但信封里带明确失败信号 → 不能报 claimed（否则宿主当天不再重试，奖励静默丢失）。
+  // 成功信封（{} / success:true / code 0）保持 claimed；失败标志见 skill §8 AC4。
+  const businessFailed =
+    (s === 200 || s === 201) &&
+    (!!code && !/^(0|ok|success|already_claimed)$/i.test(code) ||
+     body?.success === false ||
+     (body?.successful === false))
+  if (businessFailed) return { outcome: "failed", status: s, code, message }
   if (s === 200 || s === 201) return { outcome: "claimed", status: s, code, message }
   if (s === 409) return { outcome: "done", status: s, code, message }
   if (s === 401) return { outcome: "signIn", status: s, code, message }

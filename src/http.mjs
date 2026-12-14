@@ -131,7 +131,7 @@ export function errorText(body) {
   return parts.join(" · ").slice(0, 400)
 }
 
-export async function readPrefix(res, limit = 65_536) {
+export async function readPrefix(res, limit = 65_536, { idleMs = 2000 } = {}) {
   const max = Number(limit)
   if (!res?.body || !Number.isFinite(max) || max <= 0) return ""
   let reader
@@ -142,9 +142,23 @@ export async function readPrefix(res, limit = 65_536) {
   }
   const chunks = []
   let total = 0
+  let timer = null
+  const wait = Math.max(1, Number(idleMs) || 2000)
+  // 空闲看门狗：每轮 read 与一个 idle Promise 竞争，只有真实 chunk 到达才进入下一轮（=续期）。
+  // 首字节后 idle 不能让 403 换票探测（或整个推理请求）永久挂死。
+  const idle = () => new Promise((resolve) => {
+    timer = setTimeout(() => resolve(true), wait)
+    if (timer && typeof timer.unref === "function") timer.unref()
+  })
   try {
     while (total < max) {
-      const { done, value } = await reader.read()
+      const raced = await Promise.race([
+        reader.read().then((r) => ({ r })),
+        idle().then(() => ({ idle: true })),
+      ])
+      if (timer) { clearTimeout(timer); timer = null }
+      if (raced.idle) break
+      const { done, value } = raced.r
       if (done) break
       const buf = Buffer.from(value)
       const take = Math.min(buf.length, max - total)
@@ -154,6 +168,7 @@ export async function readPrefix(res, limit = 65_536) {
     }
   } catch {
   } finally {
+    if (timer) clearTimeout(timer)
     try {
       void reader.cancel().catch(() => {})
     } catch {}

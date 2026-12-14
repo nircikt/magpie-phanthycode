@@ -158,6 +158,27 @@ const upstreamStatusCases = [
   { kind: "channel", text: "bad response status code", mapped: 502, reason: "Bad Gateway" },
 ]
 
+test("映射出 429 时补默认 Retry-After，避免宿主无退避立即重试", async () => {
+  const original = new Response("rate limit exceeded", { status: 400 })
+  const result = await rewriteRefusal(original)
+  assert.equal(result.status, 429)
+  assert.equal(result.headers.get("retry-after"), "30")
+})
+
+test("上游自带 Retry-After 时映射成 429 原样保留，不覆盖", async () => {
+  const original = new Response("rate limit exceeded", { status: 400, headers: { "retry-after": "7" } })
+  const result = await rewriteRefusal(original)
+  assert.equal(result.status, 429)
+  assert.equal(result.headers.get("retry-after"), "7")
+})
+
+test("非 429 的映射不注入 Retry-After", async () => {
+  const original = new Response("insufficient credits", { status: 400 })
+  const result = await rewriteRefusal(original)
+  assert.equal(result.status, 402)
+  assert.equal(result.headers.get("retry-after"), null)
+})
+
 for (const status of [400, 422]) {
   for (const { kind, text, mapped, reason } of upstreamStatusCases) {
     test(`${status} 的 ${kind} 映射为 ${mapped}，原响应仍可读`, async () => {

@@ -344,27 +344,24 @@ if (existsSync(chgPath) && pkg?.version) {
 
 const SUSPECT = [
   [/eyJhbGciOiJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,}/, "看起来像真的 JWT"],
-  [/[Cc]:[\\/]Users[\\/][A-Za-z0-9._-]+/, "硬编码的本机用户路径"],
+  [/[CcDd]:[\\/]Users[\\/][A-Za-z0-9._-]+/, "硬编码的本机用户路径"],
 ]
-
-for (const target of ["index.mjs", "src", "README.md", "docs", "tests", "tools", "scripts"]) {
-  const p = join(ROOT, target)
-  if (!existsSync(p)) continue
-  const files = statSync(p).isDirectory() ? walk(p) : [p]
-  for (const f of files) {
-    if (!/\.(m?js|ts|json|md)$/.test(f)) continue
-    const text = readFileSync(f, "utf8")
-    for (const [re, why] of SUSPECT) {
-      const m = text.match(re)
-      if (!m) continue
-      const hit = m[0]
-      if (/fake|example|placeholder|占位|demo|deadbeef|test-jwt/i.test(hit)) continue
-      if (/Users[\\/]+(Administrator|test|user|you)\b/i.test(hit) && /your|example|占位/i.test(hit)) continue
-      const rel = f.replace(ROOT + "\\", "").replace(ROOT + "/", "")
-      warn(false, `${rel}: ${why}`,
-           `命中的是 ${hit.slice(0, 44)}`,
-           why.includes("路径") ? "换成 join(homedir(), ...)" : "换成占位符")
-    }
+// AF1/§8：门禁清单不得硬编码顶层目录，否则新增目录静默漏扫（假绿）。
+// 动态发现全仓文本/代码文件，walk() 已跳过 node_modules 与 .git。
+const SCAN_EXT = /\.(m?js|ts|json|md|html|py)$/
+const suspectFiles = walk(ROOT).filter((f) => SCAN_EXT.test(f))
+for (const f of suspectFiles) {
+  const text = readFileSync(f, "utf8")
+  for (const [re, why] of SUSPECT) {
+    const m = text.match(re)
+    if (!m) continue
+    const hit = m[0]
+    if (/fake|example|placeholder|占位|demo|deadbeef|test-jwt/i.test(hit)) continue
+    if (/Users[\\/]+(Administrator|test|user|you)\b/i.test(hit) && /your|example|占位/i.test(hit)) continue
+    const rel = f.replace(ROOT + "\\", "").replace(ROOT + "/", "")
+    warn(false, `${rel}: ${why}`,
+         `命中的是 ${hit.slice(0, 44)}`,
+         why.includes("路径") ? "换成 join(homedir(), ...)" : "换成占位符")
   }
 }
 
@@ -495,6 +492,28 @@ if (existsSync(entryJson) && pkg?.name) {
        "每个打上游的文件都显式带了 User-Agent（不显式 = 透传 magpie/<version>）",
        silent.length ? silent.map((r) => r.file).join("；") : "",
        "在该请求的 headers 里带官方客户端 UA；静态拼不出来的，人工确认一次")
+}
+
+// ---------- 编码纪律（V16/U+FFFD + C0 控制字符，全仓动态发现）----------
+// 编辑工具偶发把 CJK 写成 U+FFFD；门禁不扫就等于静默漏过（假绿）。
+// 允许 \t \n \r，其余 C0 控制字符（含 NUL）一律拒绝。
+{
+  const TEXT_EXT = /\.(m?js|ts|json|md|html|py)$/
+  let damaged = 0
+  for (const f of walk(ROOT).filter((p) => TEXT_EXT.test(p))) {
+    const text = readFileSync(f, "utf8")
+    const rel = f.replace(ROOT + "\\", "").replace(ROOT + "/", "")
+    if (text.includes("\uFFFD")) {
+      ok(false, `${rel} 无 U+FFFD（编辑损坏）`, "检出 U+FFFD", "重新以 UTF-8 写入该文件")
+      damaged++
+    }
+    const ctrl = text.match(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/)
+    if (ctrl) {
+      ok(false, `${rel} 无 C0 控制字符`, `U+${ctrl[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`, "移除非法控制字符（\t \n \r 允许）")
+      damaged++
+    }
+  }
+  if (damaged === 0) ok(true, "全仓文本文件无 U+FFFD / C0 控制字符", "walk(ROOT) 动态发现所有文本文件", "")
 }
 
 const fails = results.filter((r) => r.level === "fail")

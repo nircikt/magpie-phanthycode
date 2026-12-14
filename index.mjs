@@ -658,6 +658,15 @@ let referralFetchedFor = ""
               delete headers["x-phanthy-skill-names"]
             }
 
+            // 取消语义：调用方已取消时，在做任何有副作用的事（设备注册、换推理票）之前就停。
+            // 这些请求会写安装状态、消耗一次性 refresh_token，绝不能在预取消下照常发出。
+            const callerSignal = init?.signal ?? req?.signal ?? undefined
+            if (callerSignal?.aborted) {
+              const err = new Error("请求已取消")
+              err.name = "AbortError"
+              throw err
+            }
+
             const account = uidOf(fresh)
             if (!account) throw asSignInExpired("凭据缺少账号指纹，请重新登录")
 
@@ -701,8 +710,6 @@ let referralFetchedFor = ""
             headers["x-phanthy-proof-timestamp"] = timestamp
             headers["x-phanthy-proof-nonce"] = nonce
             headers["x-phanthy-proof-signature"] = signature
-
-            const callerSignal = init?.signal ?? req?.signal ?? undefined
 
             const send = async () => {
               const timeoutSignal = callerSignal ? undefined : AbortSignal.timeout(TIMEOUT.stream)
@@ -767,7 +774,7 @@ let referralFetchedFor = ""
         }
       },
 
-      async usage(getAuth) {
+      async usage(getAuth, provider, opt) {
         const auth = await getAuth()
         if (!auth) return { error: "未登录", windows: [] }
 
@@ -778,6 +785,15 @@ let referralFetchedFor = ""
         // 失败不阻塞额度 —— 只是没有那一行活动。
         const registeredBefore = isDeviceRegistered(readInstallation(String(usageKey)))
         void warmDevice(auth)
+
+        // 主动刷新（asked/printOnly）必须绕过 60s SWR 缓存，否则用户手点刷新拿到的还是旧额度。
+        // 只清本账号的 usage 缓存，不影响其它账号；后台被动刷新仍走缓存，省上游调用。
+        const forced = opt?.asked === true || opt?.printOnly === true
+        if (forced) {
+          usageCache.clear(String(usageKey))
+          walletCache?.clear(String(usageKey))
+          summaryCache?.clear(String(usageKey))
+        }
 
         let u
         try {
@@ -791,7 +807,7 @@ let referralFetchedFor = ""
                 walletCache,
                 summaryCache,
               }),
-            { timeoutMs: 10_000 },
+            { timeoutMs: 10_000, signal: opt?.signal },
           )
         } catch (error) {
           if (error instanceof QuotaShapeError) throw error

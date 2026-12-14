@@ -1,6 +1,6 @@
 {
   "name": "magpie-phanthycode",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "PhanthyCode 一体化 magpie 插件：登录、模型目录、积分额度、每日签到、活动汇总与推理直连，全部在一个包里",
   "repository": {
     "type": "git",
@@ -20,6 +20,7 @@
     "HOOKS.md",
     "PROTOCOL-INFERENCE.md",
     "registry-entry.json",
+    "scripts",
     "docs"
   ],
   "keywords": [
@@ -58,6 +59,7 @@
     "release": "node scripts/release.mjs",
     "maintenance": "node scripts/check-maintenance.mjs",
     "check:actions": "node scripts/check-actions.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
     "publish:npm": "node scripts/publish-npm.mjs",
     "doctor": "node scripts/doctor.mjs"
   },

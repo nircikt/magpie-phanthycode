@@ -115,6 +115,11 @@
 
 ## 6. 最小实现模板（照抄）
 
+> 下面的 `CODES` 是**教学用的最小子集（12 码）**，只演示分类框架。
+> 生产实现的完整词表是 §3 的 **16 码**——另外四码
+> `device_binding_conflict` / `quota_exhausted` / `plan_required` / `account_disabled`
+> 及其状态码分流请以 §3 与 `src/http.mjs` 的 `CODES` 为准，不要照抄本节的 12 码当完整词表。
+
 ```js
 // ── 错误码词表（与 ERROR-CODES.md §3 保持一致）──────────────
 const CODES = Object.freeze({

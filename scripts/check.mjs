@@ -167,18 +167,26 @@ if (pkg) {
   const releaseYml = join(ROOT, ".github", "workflows", "release.yml")
   if (existsSync(releaseYml)) {
     const releaseSrc = readFileSync(releaseYml, "utf8")
-    ok(/NPM_TOKEN/.test(releaseSrc),
-       "release.yml 引用 NPM_TOKEN",
-       "没有 secret 门，CI 的 npm 步骤会静默跳过（假绿），用户以为已发布",
-       "在 release.yml 的 npm 步骤加 env: NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}")
-    ok(/npm view/.test(releaseSrc) && /(版本已存在|already published|skipping)/i.test(releaseSrc),
-       "release.yml 有「npm 版本已存在则跳过」守卫",
-       "本地 release.mjs 先发过、tag 触发 workflow 再发会 E409 变红；守卫要查 npm view 后 exit 0",
-       "在 npm 步骤前加：npm view \"$NPM_NAME@$VERSION\" version && exit 0")
+    // 只发 GitHub Release 的插件没有 npm job，也就没有 NPM_TOKEN 与 E409 守卫可查。
+    // 这类仓库不算缺门禁；只有真正带 npm job 时才强制下面两条。
+    const shipsNpm = /^\s{2}npm:/m.test(releaseSrc) || /NPM_TOKEN/.test(releaseSrc)
+    if (shipsNpm) {
+      ok(/NPM_TOKEN/.test(releaseSrc),
+         "release.yml 引用 NPM_TOKEN",
+         "没有 secret 门，CI 的 npm 步骤会静默跳过（假绿），用户以为已发布",
+         "在 release.yml 的 npm 步骤加 env: NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}")
+      ok(/npm view/.test(releaseSrc) && /(版本已存在|already published|skipping)/i.test(releaseSrc),
+         "release.yml 有「npm 版本已存在则跳过」守卫",
+         "本地 release.mjs 先发过、tag 触发 workflow 再发会 E409 变红；守卫要查 npm view 后 exit 0",
+         "在 npm 步骤前加：npm view \"$NPM_NAME@$VERSION\" version && exit 0")
+    } else {
+      ok(true, "release.yml 不发 npm（只发 GitHub Release），跳过 npm 门禁")
+      ok(true, "无需 npm 版本已存在守卫（不发 npm）")
+    }
   } else {
     ok(false,
        "release.yml 存在",
-       "没有 release.yml 就没有 tag/Release/npm 的门禁",
+       "没有 release.yml 就没有 tag/Release 的门禁",
        "从脚手架复制 .github/workflows/release.yml")
   }
 

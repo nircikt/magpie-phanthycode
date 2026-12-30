@@ -1,5 +1,26 @@
 # 更新记录
 
+## 1.0.13 — 2026-12-30
+
+修复 403 换票重试被**回放缓存**误判为「没换到」的竞态（CI 偶发 `hits=4/5`，1.0.12 的
+release 就栽在这条上）。
+
+### 修复
+
+- **403 换票顺序重试强制换新票**（`index.mjs`）：`inferenceRenewLock` 的 `replayMs`
+  （`min(3_000, 冷却)`，默认 3s）本意是让并发失败共用一次换票，但当 `Retry-After`
+  小于该窗口（或测试里冷却只有 1ms）时，顺序重试会命中回放缓存里的旧票，被
+  `nextToken === currentToken` 判成「没换到」直接 break，官方 4 次换票预算被掐成 1~3 次。
+  现在每次顺序重试前先 `inferenceRenewLock.clear(key)` 清回放槽：并发方仍会合流到同一个
+  inflight 换票，顺序方保证拿到新票。
+
+### 验证
+
+- 复现：修复前 `node --test --test-name-pattern "403 request_not_authorized"` 连跑 40 次
+  有 3 次失败（`actual 3~4 / expected 5`，DBG 显示 `same-or-empty token`）；修复后连跑
+  60 次 0 失败。
+- 全量 `node --test "tests/**/*.test.mjs"` 901/901 全过。
+
 ## 1.0.12 — 2026-12-30
 
 对 2.56.3 官方安装包二进制再复核后的保真度与登录探测修复。官方客户端未更新

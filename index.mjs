@@ -1211,7 +1211,7 @@ let referralFetchedFor = ""
                 leaseReason = res.headers?.get?.("x-phanthy-lease-reason") ?? leaseReason
                 break
               }
-              if (!isRequestNotAuthorized(peek)) break
+              if (!isRequestNotAuthorized(peek)) { console.error("DBG break: not request_not_authorized", peek.slice(0, 200)); break }
               leaseReason = headerReason || leaseReason
 
               // 1.0.5：先退避 + 抖动，再**单飞**换票 —— 并发失败共用同一张新票（3 秒内直接回放）。
@@ -1228,7 +1228,14 @@ let referralFetchedFor = ""
               if (callerSignal?.aborted) break
               // 换票请求带 Bearer：终局熔断后不再出站。
               assertNotHalted(account)
-              const renewed = await inferenceRenewLock.run(`${PROVIDER}\n${account}`, () =>
+              // 1.0.13：顺序重试必须拿到**新**票。inferenceRenewLock 的 replayMs（≤3s）本意是让
+              // 并发失败共用一次换票，但当 Retry-After 小于该窗口（或测试里冷却只有 1ms）时，
+              // 顺序重试会命中回放缓存里的旧票，被下面 `nextToken === currentToken` 判成「没换到」，
+              // 4 次换票预算被掐成 1~3 次（CI 偶发 hits=4/5）。清掉回放槽：并发方仍会合流到
+              // 同一个 inflight 换票，顺序方则强制换新票。
+              const renewKey = `${PROVIDER}\n${account}`
+              inferenceRenewLock.clear(renewKey)
+              const renewed = await inferenceRenewLock.run(renewKey, () =>
                 refreshInferenceToken({
                   account,
                   auth: fresh,

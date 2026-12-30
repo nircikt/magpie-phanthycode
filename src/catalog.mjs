@@ -1,3 +1,4 @@
+import { EFFORT_LEVELS, GLM_EFFORT_LEVELS, GPT_EFFORT_LEVELS, MAX_EFFORT_LEVELS } from "./context.mjs"
 import { MULT_BASE, defaultEntry, isUsable, priceOf } from "./models.mjs"
 
 export const CATALOG_PATH = "/api/phanthy_code/models"
@@ -34,6 +35,28 @@ export function contextWindowOf(raw) {
 
 function flagOf(value) {
   return value === true
+}
+
+function normalizedEfforts(raw) {
+  if (!Array.isArray(raw)) return undefined
+  const seen = new Set()
+  for (const item of raw) {
+    if (typeof item !== "string") continue
+    const value = item.trim()
+    if (!value || value === "default") continue
+    seen.add(value)
+  }
+  return [...seen]
+}
+
+export function reasoningEffortsOf(capabilities = {}) {
+  const explicit = normalizedEfforts(capabilities?.reasoningEfforts)
+  if (explicit !== undefined) return explicit
+  if (capabilities?.gptReasoningEffort === true) return [...GPT_EFFORT_LEVELS]
+  if (capabilities?.glmReasoningEffort === true) return [...GLM_EFFORT_LEVELS]
+  if (capabilities?.maxEffort === true) return [...MAX_EFFORT_LEVELS]
+  if (capabilities?.effort === true) return [...EFFORT_LEVELS]
+  return []
 }
 
 export function rateOf(model) {
@@ -73,6 +96,7 @@ export function parseCatalog(body) {
     const capabilities = raw?.capabilities && typeof raw.capabilities === "object" ? raw.capabilities : {}
     const inputCredits = creditsOf(raw?.pricing?.input_credits_per_million_tokens)
     const outputCredits = creditsOf(raw?.pricing?.output_credits_per_million_tokens)
+    const reasoningEfforts = normalizedEfforts(capabilities.reasoning_efforts)
     models.push({
       id,
       alias: trimmed(raw?.alias),
@@ -90,6 +114,7 @@ export function parseCatalog(body) {
         maxEffort: flagOf(capabilities.max_effort),
         gptReasoningEffort: flagOf(capabilities.gpt_reasoning_effort),
         glmReasoningEffort: flagOf(capabilities.glm_reasoning_effort),
+        ...(reasoningEfforts !== undefined ? { reasoningEfforts } : {}),
       },
     })
   }
@@ -115,11 +140,14 @@ export function catalogEntries(catalog, { entry = defaultEntry, usable = isUsabl
     }
     const options = {}
     if (model.context !== undefined) options.context = model.context
-    const built = entry(model.id, model.name, false, options)
+    const { variants: _ignoredVariants, ...built } = entry(model.id, model.name, false, options)
     const rate = rateOf({ pricing: { inputCreditsPerMillion: inputCredits } })
+    const efforts = reasoningEffortsOf(model.capabilities)
+    const reasoning = efforts.some((level) => level !== "none")
     models[model.id] = {
       ...built,
-      capabilities: { ...built.capabilities, reasoning: model.capabilities.effort === true },
+      capabilities: { ...built.capabilities, reasoning },
+      ...(reasoning ? { variants: Object.fromEntries(efforts.map((level) => [level, {}])) } : {}),
       description: model.description || undefined,
       ...(rate === undefined ? {} : { rate }),
       ...(inputCredits === 0 ? { free: true } : {}),

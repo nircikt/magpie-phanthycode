@@ -1,5 +1,9 @@
 # 更新记录
 
+## Unreleased
+
+- **模型目录补全思考档位 `variants` 与全能力位识别**（`src/catalog.mjs` / `src/context.mjs`）：`catalogEntries()` 新增按服务端 `capabilities.reasoning_efforts`、`max_effort`、`effort`、`gpt_reasoning_effort`、`glm_reasoning_effort` 生成对应的 `variants` 与 `reasoning` 标记；`MODELS` 静态兜底表同步补齐各模型 `efforts` 档位，解决 magpie 与下游 Agent 无法调整思考强度的问题。
+
 ## 1.0.11 — 2026-12-30
 
 在 1.0.10 的运行时加固基础上，进一步收紧推理、登录和设备注册的出站节奏，避免瞬时限流或多账号并发形成机械化流量脉冲。

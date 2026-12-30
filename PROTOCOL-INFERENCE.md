@@ -633,7 +633,8 @@ user:mcp_servers user:file_upload
     },
     "capabilities": {
       "effort": true, "max_effort": true,
-      "gpt_reasoning_effort": false, "glm_reasoning_effort": false
+      "gpt_reasoning_effort": false, "glm_reasoning_effort": false,
+      "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"]
     }
   }]
 }
@@ -642,6 +643,9 @@ user:mcp_servers user:file_upload
 - `schema_version !== 1`：不要猜字段，按整个接口失败处理。
 - 上下文窗口回退链：`context_window → context_window_tokens → contextWindow`，
   只接受 `16000..10000000` 的整数。
+- 思考档位优先取服务端 `capabilities.reasoning_efforts`（过滤空串、`default` 与重复项）；未下发时按四个布尔能力位映射：
+  `gpt_reasoning_effort` → `["low","medium","high","xhigh"]`，`glm_reasoning_effort` → `["none","minimal","high","max"]`，
+  `max_effort` → `["low","medium","high","xhigh","max"]`，`effort` → `["low","medium","high"]`；仅在至少存在一个非 `none` 档位时置 `reasoning: true` 并挂载 `variants`。
 - 四个能力位官方按**布尔**消费；服务端下发布尔，按字符串读会得到空串。
 - 缺 `id` 的条目丢弃；缺价格的条目不列（价格未知 ≠ 免费）。
 - 价格单位是 credits / 百万 token，不是美元。不要写进 magpie 的 `cost`。

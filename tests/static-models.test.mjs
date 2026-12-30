@@ -55,3 +55,17 @@ test("静态表：contextOf 返回脏值时不采信", () => {
     }
   }
 })
+
+test("静态表：所有内置模型均包含对应的 reasoning 与 variants 思考档位", () => {
+  const models = staticModels({ contextOf: () => undefined })
+  for (const [id, , efforts] of MODELS) {
+    assert.equal(models[id].reasoning, true)
+    assert.equal(models[id].tool_call, true)
+    assert.equal(models[id].capabilities.reasoning, true)
+    assert.deepEqual(Object.keys(models[id].variants), efforts)
+  }
+  assert.deepEqual(Object.keys(models["deepseek-v4.1-flash-1017"].variants), ["none", "low", "high", "max"])
+  assert.deepEqual(Object.keys(models["glm-5.3"].variants), ["low", "high", "max"])
+  assert.deepEqual(Object.keys(models["Phanthy-fast"].variants), ["low", "high", "max"])
+  assert.deepEqual(Object.keys(models["Phano-6a"].variants), ["low", "medium", "high", "xhigh", "max"])
+})

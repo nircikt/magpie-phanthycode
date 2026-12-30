@@ -9,6 +9,7 @@ import {
   catalogEntries,
   contextWindowOf,
   parseCatalog,
+  reasoningEffortsOf,
 } from "../src/catalog.mjs"
 
 const CATALOG = {
@@ -132,12 +133,112 @@ test("条目：无关模型被 isUsable 过滤（embedding / 生图不进 chat �
   assert.equal(filteredOut, 2)
 })
 
-test("条目：reasoning 只按服务端 capabilities.effort 走", () => {
-  const { models } = catalogEntries(parseCatalog(CATALOG))
-  assert.equal(models["phanthy-pro"].capabilities.reasoning, true)
-  assert.equal(models["phanthy-fast"].capabilities.reasoning, false, "目录没说会思考就不能默认 true")
+test("条目：reasoning 与 variants 按服务端能力位与 reasoning_efforts 映射", () => {
+  const catalog = parseCatalog({
+    schema_version: 1,
+    models: [
+      {
+        id: "claude-max",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: true, max_effort: true, gpt_reasoning_effort: false, glm_reasoning_effort: false },
+      },
+      {
+        id: "claude-std",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: true, max_effort: false, gpt_reasoning_effort: false, glm_reasoning_effort: false },
+      },
+      {
+        id: "gpt-like",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: false, max_effort: false, gpt_reasoning_effort: true, glm_reasoning_effort: false },
+      },
+      {
+        id: "glm-like",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: false, max_effort: false, gpt_reasoning_effort: false, glm_reasoning_effort: true },
+      },
+      {
+        id: "explicit-efforts",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: false, reasoning_efforts: ["default", " low ", "high", "low", "", 123] },
+      },
+      {
+        id: "explicit-default-only",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: true, reasoning_efforts: ["default"] },
+      },
+      {
+        id: "explicit-none-only",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: true, reasoning_efforts: ["none"] },
+      },
+      {
+        id: "explicit-empty",
+        pricing: { input_credits_per_million_tokens: 1000, output_credits_per_million_tokens: 5000 },
+        capabilities: { effort: true, reasoning_efforts: [] },
+      },
+      {
+        id: "plain-fast",
+        pricing: { input_credits_per_million_tokens: 0, output_credits_per_million_tokens: 0 },
+      },
+    ],
+  })
+  assert.equal("reasoningEfforts" in catalog.models.find((m) => m.id === "claude-max").capabilities, false)
+  assert.deepEqual(catalog.models.find((m) => m.id === "explicit-empty").capabilities.reasoningEfforts, [])
+
+  const { models } = catalogEntries(catalog, {
+    entry: (id, name) => ({
+      id,
+      name,
+      capabilities: { input: { text: true, image: false, audio: false, video: false, pdf: false } },
+      variants: { stale: {} },
+    }),
+  })
+
+  assert.equal(models["claude-max"].capabilities.reasoning, true)
+  assert.deepEqual(Object.keys(models["claude-max"].variants), ["low", "medium", "high", "xhigh", "max"])
+
+  assert.equal(models["claude-std"].capabilities.reasoning, true)
+  assert.deepEqual(Object.keys(models["claude-std"].variants), ["low", "medium", "high"])
+
+  assert.equal(models["gpt-like"].capabilities.reasoning, true)
+  assert.deepEqual(Object.keys(models["gpt-like"].variants), ["low", "medium", "high", "xhigh"])
+
+  assert.equal(models["glm-like"].capabilities.reasoning, true)
+  assert.deepEqual(Object.keys(models["glm-like"].variants), ["none", "minimal", "high", "max"])
+
+  assert.equal(models["explicit-efforts"].capabilities.reasoning, true)
+  assert.deepEqual(Object.keys(models["explicit-efforts"].variants), ["low", "high"])
+
+  assert.equal(models["explicit-default-only"].capabilities.reasoning, false)
+  assert.equal("variants" in models["explicit-default-only"], false)
+
+  assert.equal(models["explicit-none-only"].capabilities.reasoning, false)
+  assert.equal("variants" in models["explicit-none-only"], false)
+
+  assert.equal(models["explicit-empty"].capabilities.reasoning, false)
+  assert.equal("variants" in models["explicit-empty"], false)
+
+  assert.equal(models["plain-fast"].capabilities.reasoning, false, "目录没说会思考就不能默认 true")
+  assert.equal("variants" in models["plain-fast"], false)
+
+  assert.deepEqual(reasoningEffortsOf(undefined), [])
+  assert.deepEqual(reasoningEffortsOf(null), [])
+  assert.deepEqual(reasoningEffortsOf({ effort: false }), [])
+  assert.deepEqual(
+    reasoningEffortsOf({ reasoningEfforts: ["default", " low ", "low", "", 123] }),
+    ["low"],
+  )
+  assert.deepEqual(
+    reasoningEffortsOf({ effort: true, maxEffort: true, gptReasoningEffort: true }),
+    ["low", "medium", "high", "xhigh"],
+  )
+  assert.deepEqual(
+    reasoningEffortsOf({ effort: true, glmReasoningEffort: true }),
+    ["none", "minimal", "high", "max"],
+  )
   for (const key of ["text", "image", "audio", "video", "pdf"]) {
-    assert.equal(typeof models["phanthy-fast"].capabilities.input[key], "boolean")
+    assert.equal(typeof models["plain-fast"].capabilities.input[key], "boolean")
   }
 })
 

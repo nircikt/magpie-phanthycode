@@ -1,5 +1,19 @@
 # 更新记录
 
+## 1.0.14 — 2026-12-30
+
+修 1.0.13 在 Linux CI 上的两处尾巴：`browser-login.test.mjs` 的 `%PROGRAMFILES%` 用例依赖
+Windows 专有 env（Linux 上展开成空串而失败），以及 `index.mjs` 残留的一条 DBG 调试输出。
+
+### 修复
+
+- **`registryAppPath` 的 REG_EXPAND_SZ 用例去平台依赖**（`tests/browser-login.test.mjs`）：
+  `%VAR%` 改用测试自设的确定性探针变量（`MAGPIE_REGAPP_PROBE`），跑完即删；不再依赖
+  `process.env.PROGRAMFILES`（Linux CI 上不存在，期望值会变成 `\Edge\msedge.exe` 而误判）。
+- **移除 403 换票循环里残留的 DBG 调试输出**（`index.mjs`）：之前临时加在
+  `!isRequestNotAuthorized(peek)` 分支的 `console.error` 会打印响应正文片段，已删掉，
+  恢复为静默 `break`。
+
 ## 1.0.13 — 2026-12-30
 
 修复 403 换票重试被**回放缓存**误判为「没换到」的竞态（CI 偶发 `hits=4/5`，1.0.12 的

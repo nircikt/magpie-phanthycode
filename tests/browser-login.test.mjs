@@ -79,15 +79,24 @@ test("registryAppPath：GBK 编码的中文路径按 OEM 码页解码后能找�
 
 test("registryAppPath：REG_EXPAND_SZ 含 %VAR% 时展开、图标序号后缀剥掉、不切错 REG_SZ 子串", () => {
   const exePath = "C:\\Program Files\\Edge\\msedge.exe"
-  const out = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe\r\n    (Default)    REG_EXPAND_SZ    %PROGRAMFILES%\\Edge\\msedge.exe\r\n\r\n"
-  const exec = () => Buffer.from(out)
-  const found = registryAppPath("msedge.exe", {
-    platform: "win32",
-    exec,
-    exists: (p) => p === exePath,
-  })
-  // 若仍用 split("REG_SZ") 会切出 "EXPAND_SZ %PROGRAMFILES%..." 而匹配不到
-  assert.equal(found, exePath)
+  // %VAR% 展开用测试自设的确定性变量：CI 跑在 Linux，没有 ProgramFiles 会把 %PROGRAMFILES%
+  // 展开成空串，期望值直接变成 "\\Edge\\msedge.exe" 而误判（本机 Windows 才碰巧过）。
+  const probeKey = "MAGPIE_REGAPP_PROBE"
+  const probeVal = "C:\\Program Files"
+  process.env[probeKey] = probeVal
+  try {
+    const out = `\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe\r\n    (Default)    REG_EXPAND_SZ    %${probeKey}%\\Edge\\msedge.exe\r\n\r\n`
+    const exec = () => Buffer.from(out)
+    const found = registryAppPath("msedge.exe", {
+      platform: "win32",
+      exec,
+      exists: (p) => p === exePath,
+    })
+    // 若仍用 split("REG_SZ") 会切出 "EXPAND_SZ %…%" 而匹配不到
+    assert.equal(found, exePath)
+  } finally {
+    delete process.env[probeKey]
+  }
 })
 
 test("registryAppPath：带引号路径与 ',3' 图标序号后缀被清洗", () => {

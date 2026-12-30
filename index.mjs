@@ -1211,7 +1211,7 @@ let referralFetchedFor = ""
                 leaseReason = res.headers?.get?.("x-phanthy-lease-reason") ?? leaseReason
                 break
               }
-              if (!isRequestNotAuthorized(peek)) { console.error("DBG break: not request_not_authorized", peek.slice(0, 200)); break }
+              if (!isRequestNotAuthorized(peek)) break
               leaseReason = headerReason || leaseReason
 
               // 1.0.5：先退避 + 抖动，再**单飞**换票 —— 并发失败共用同一张新票（3 秒内直接回放）。

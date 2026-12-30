@@ -37,6 +37,7 @@ const {
   assertNoPersonaMixing,
   codeoInferenceHeaders,
   officialCodeoDeviceHeader,
+  CODEO_DEVICE_LIMITS,
 } = await import("../src/persona.mjs")
 const { generateEd25519KeyPair } = await import("../src/proof.mjs")
 const { readInstallation, saveInstallation } = await import("../src/device-key.mjs")
@@ -277,7 +278,7 @@ test("officialCodeoDeviceHeader：12 字段 TZo() 形态，含 hostname/username
   assert.equal(device.platform, "win32")
   assert.equal(device.arch, "x64")
   assert.equal(device.osRelease, "10.0.26300")
-  assert.equal(device.collectedAt, 1_700_000_000_000)
+  assert.equal(device.collectedAt, "2023-11-14T22:13:20.000Z", "官方 TZo() 是 ISO 串，不是 epoch 毫秒")
   assert.deepEqual(device.ipCandidates, ["127.0.0.1", "169.254.3.4"], "12 字段形态同样不过滤 IP")
   assert.deepEqual(device.networkInterfaces, [
     { name: "lo", mac: "00:00:00:00:00:00" },
@@ -292,6 +293,35 @@ test("officialCodeoDeviceHeader：12 字段 TZo() 形态，含 hostname/username
   assert.equal(Object.keys(minimal).length, 12, "本机信息不足也补齐 12 个稳定字段")
   assert.deepEqual(minimal.networkInterfaces, [])
   assert.deepEqual(minimal.ipCandidates, [])
+})
+
+test("officialCodeoDeviceHeader：networkInterfaces 按 internal 升序取 32、routes 取 32、ipCandidates 取 256（官方容量上限）", () => {
+  const many = Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => [
+      `eth${i}`,
+      [{ family: "IPv4", address: `10.0.0.${i + 1}`, mac: `0${i}:00:00:00:00:00`, internal: i >= 35 }],
+    ]),
+  )
+  const device = JSON.parse(
+    Buffer.from(officialCodeoDeviceHeader({ interfaces: many, now: () => 0 }), "base64url").toString("utf8"),
+  )
+  assert.equal(device.networkInterfaces.length, 32, "官方 networkInterfaces 上限 32")
+  // internal=true 的 eth35..eth39 排序后落在末尾，恰好被 32 上限截掉——与官方行为一致
+  assert.equal(device.networkInterfaces.at(-1).name, "eth31", "internal 排最后，截断后末位是 eth31")
+  assert.deepEqual(
+    device.networkInterfaces.map((n) => n.name),
+    Array.from({ length: 32 }, (_, i) => `eth${i}`),
+    "internal 网卡不进 32 上限内的列表",
+  )
+  assert.equal(CODEO_DEVICE_LIMITS.routes, 32)
+  assert.equal(CODEO_DEVICE_LIMITS.ipCandidates, 256)
+  const capped = JSON.parse(
+    Buffer.from(
+      officialCodeoDeviceHeader({ interfaces: {}, routes: Array.from({ length: 40 }, (_, i) => `r${i}`), now: () => 0 }),
+      "base64url",
+    ).toString("utf8"),
+  )
+  assert.equal(capped.routes.length, 32, "官方 routes 上限 32")
 })
 
 test("assertNoPersonaMixing：允许纯 A / 纯 B，拦截 12 字段头与 A 证明/Stainless 混搭", () => {

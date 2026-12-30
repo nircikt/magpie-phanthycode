@@ -53,6 +53,13 @@ export const PERSONA_B_HEADERS = Object.freeze([
   "x-phanthy-cli-device",
 ])
 
+/** 官方 codeo 12 字段设备的容量上限（2.56.3 二进制：ivu=og9=256、rvu=ig9=32、nvu=ng9=32） */
+export const CODEO_DEVICE_LIMITS = Object.freeze({
+  ipCandidates: 256,
+  networkInterfaces: 32,
+  routes: 32,
+})
+
 export function codeoInferenceHeaders({ sessionId, requestId, project = "" } = {}) {
   const headers = {
     "content-type": "application/json",
@@ -87,10 +94,12 @@ function safeUsername() {
 /** 从网卡表提取名称 + MAC；本机信息不足时返回稳定空数组，不臆造路由表 */
 function codeoNetworkInterfaces(interfaces) {
   try {
-    return Object.entries(interfaces ?? {}).map(([name, rows]) => ({
-      name: String(name ?? ""),
-      mac: String(rows?.[0]?.mac ?? ""),
-    }))
+    return Object.entries(interfaces ?? {})
+      .flatMap(([name, rows]) => (rows ?? []).map((row) => ({ name: String(name ?? ""), row })))
+      .filter(({ row }) => row?.family === "IPv4" || row?.family === 4 || row?.family === "4")
+      .sort((a, b) => Number(a.row.internal) - Number(b.row.internal))
+      .slice(0, CODEO_DEVICE_LIMITS.networkInterfaces)
+      .map(({ name, row }) => ({ name, mac: String(row?.mac ?? "") }))
   } catch {
     return []
   }
@@ -122,14 +131,15 @@ export function officialCodeoDeviceHeader({
       "arch": String(arch ?? ""),
       "osRelease": String(release ?? ""),
       "cliVersion": String(cliVersion ?? ""),
-      "ipCandidates": deviceIpCandidates(interfaces),
-      "collectedAt": Number(now()),
+      "ipCandidates": deviceIpCandidates(interfaces).slice(0, CODEO_DEVICE_LIMITS.ipCandidates),
+      // 官方 TZo() 是 new Date().toISOString()（2.56.3 二进制 @100479453），不是 epoch 毫秒
+      "collectedAt": new Date(Number(now())).toISOString(),
       "hostname": String(hostname ?? safeHostname()),
       "username": String(username ?? safeUsername()),
       "networkInterfaces": Array.isArray(networkInterfaces)
-        ? networkInterfaces
+        ? networkInterfaces.slice(0, CODEO_DEVICE_LIMITS.networkInterfaces)
         : codeoNetworkInterfaces(interfaces),
-      "routes": Array.isArray(routes) ? routes : [],
+      "routes": Array.isArray(routes) ? routes.slice(0, CODEO_DEVICE_LIMITS.routes) : [],
       "defaultGateway": String(defaultGateway ?? ""),
     }),
     "utf8",

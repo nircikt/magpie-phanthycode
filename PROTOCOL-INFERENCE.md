@@ -110,6 +110,14 @@ auto-router 候选探测（6 字段，`cliVersion: "2.1.92"`，不过滤 IP）�
 （12 字段，`officialCodeoDeviceHeader()`，`cliVersion: "0.2.23"`），两条路径互斥。
 `MAX_IP_CANDIDATES = 256`（官方 `Or4()` 上限），不再截断为 4。
 
+**2026-12-30 二进制复核**（2.56.3 安装包）：A 路 `Or4()` 6 字段为
+`{version, platform, arch, osRelease, cliVersion, ipCandidates}`（@109696401）；
+B 路 `TZo()` 12 字段为 `{version, collectedAt, cliVersion, hostname, username, platform,
+arch, osRelease, ipCandidates, networkInterfaces, routes, defaultGateway}`（@100479453），
+`collectedAt` 是 `new Date().toISOString()`（ISO 串，不是 epoch 毫秒），
+容量上限 `ipCandidates ≤ 256`、`networkInterfaces ≤ 32`（按 internal 升序、internal 排最后）、
+`routes ≤ 32`。插件 `officialCodeoDeviceHeader()` 已按此对齐（1.0.12）。
+
 ### 二之四 · 官方 SDK 头、会话头与 `x-request-id`（2.56.3 实测，插件 1.0.6 落地）
 
 2026-12-28 把 2.56.3 安装包解开（`7z` 解 NSIS → `claude-sidecar.exe` 122 MB 明文 JS），

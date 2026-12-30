@@ -1,5 +1,38 @@
 # 更新记录
 
+## 1.0.12 — 2026-12-30
+
+对 2.56.3 官方安装包二进制再复核后的保真度与登录探测修复。官方客户端未更新
+（本机 exe 与远端下载页同为 2.56.3，Last-Modified 2026-12-25）；A 路推理头集与
+版本常量经逐项比对与官方一致，无需改动。
+
+### 修复
+
+- **浏览器注册表探测的中文路径解码**（`src/browser-login.mjs`）：`registryAppPath`
+  改为按 buffer 读回 `reg query` 输出，交给 `client-version.mjs` 的 `decodeRegOutput`
+  按 OEM 码页（cp936 → gbk → gb18030）解码，不再用 utf8 把中文安装路径解成
+  U+FFFD 导致 `exists()` 假阴性（浏览器已装、插件却找不到）；解析同时认
+  `REG_SZ` 与 `REG_EXPAND_SZ`，用正则取整段值（不再 `split("REG_SZ")` 被
+  `REG_EXPAND_SZ` 切错），并复用 `cleanWindowsPath` 展开 `%VAR%`、去引号、去图标序号。
+- **`cleanWindowsPath` 引号与图标序号顺序**（`src/client-version.mjs`）：先剥
+  `,3` 再剥引号，修复 `"C:\x.exe",3` 这类写法剥完序号后残留尾引号的问题。
+- **codeo B 路设备头保真度**（`src/persona.mjs`）：`collectedAt` 由 epoch 毫秒改为
+  官方 `TZo()` 的 `new Date().toISOString()` ISO 串（2.56.3 二进制 @100479453 直证）；
+  `networkInterfaces` 过滤 IPv4、按 internal 升序、slice 32；`routes` slice 32；
+  `ipCandidates` slice 256；导出 `CODEO_DEVICE_LIMITS`。A 路 6 字段设备头
+  （`Or4()`）与推理头集经二进制复核与官方一致，未动。
+
+### 验证
+
+- 二进制复核（2.56.3 安装包）：A 路 6 字段设备头 @109696401（`version, platform, arch,
+  osRelease, cliVersion, ipCandidates`）；B 路 12 字段 @100479453；SDK 0.80.0 /
+  claude-cli 2.1.92 / codeo 0.2.23 / runtime v24.3.0 无漂移；OAuth scopes 六项与官方
+  二进制常量逐项一致。
+- 新增 `tests/browser-login.test.mjs` 的 GBK 解码、REG_EXPAND_SZ、引号+图标序号
+  3 例；`tests/src-hardening.test.mjs` 补 `collectedAt` ISO 与容量上限回归。
+- 全量 `node --test "tests/**/*.test.mjs"` **901/901** 全过；
+  `check.mjs` / `check-ua` / `check-error-codes` / `check-docs` / `privacy-scan` 全绿。
+
 ## 1.0.11 — 2026-12-30
 
 在 1.0.10 的运行时加固基础上，进一步收紧推理、登录和设备注册的出站节奏，避免瞬时限流或多账号并发形成机械化流量脉冲。

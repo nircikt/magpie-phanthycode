@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import { cleanWindowsPath, decodeRegOutput } from "./client-version.mjs"
 
 const WIN_EXES = [
   "chrome.exe",
@@ -31,15 +32,23 @@ export function registryAppPath(exe, { platform = process.platform, exec = execF
       `SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${exe}`,
     ]) {
       try {
+        // 必须按 buffer 读回：本机 reg.exe 输出是 OEM 码页（中文系统 GBK），
+        // 用 utf8 解码会把含中文的安装路径解成 U+FFFD，exists() 永远 false。
         const out = exec("reg", ["query", `${root}\\${tail}`, "/ve"], {
-          encoding: "utf8",
+          encoding: "buffer",
           timeout: 5000,
           stdio: ["ignore", "pipe", "ignore"],
           windowsHide: true,
         })
-        const line = out.split("\n").find((l) => /REG_SZ/i.test(l))
-        const path = line?.split("REG_SZ")[1]?.trim()
-        if (path && exists(path)) return path
+        const text = Buffer.isBuffer(out) ? decodeRegOutput(out) : String(out ?? "")
+        // 同时认 REG_SZ 与 REG_EXPAND_SZ（展开 %VAR% 并去掉引号 / 图标序号后缀）。
+        // 不用 split("REG_SZ")：REG_EXPAND_SZ 里也含 "REG_SZ"，会切错位置。
+        for (const line of text.split(/\r?\n/)) {
+          const m = line.match(/REG_(?:SZ|EXPAND_SZ)\s+(.+)$/i)
+          if (!m) continue
+          const found = cleanWindowsPath(m[1])
+          if (found && exists(found)) return found
+        }
       } catch {}
     }
   }

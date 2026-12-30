@@ -250,8 +250,8 @@ export function cleanWindowsPath(value) {
   let text = String(value ?? "").trim()
   if (!text) return ""
   if (text.includes("%")) text = text.replace(/%([^%]+)%/g, (_, name) => process.env[name] ?? "")
-  text = text.replace(/^"+|"+$/g, "").trim()
   text = text.replace(/,[ \t]*[0-9]+[ \t]*$/, "") // DisplayIcon 结尾的图标序号（兼容 ",3" 与 ", 3"）
+  text = text.replace(/^"+|"+$/g, "").trim() // 先剥图标序号再剥引号：'"C:\\x.exe",3' 才剥得干净
   text = text.replace(/[\\/]+$/, "")
   if (!/^[A-Za-z]:[\\/]/.test(text) && !text.startsWith("\\\\")) return ""
   return text

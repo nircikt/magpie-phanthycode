@@ -44,7 +44,7 @@ test("registryAppPath：reg 的 stderr 丢弃、不弹窗、带上限时；命�
   const exePath = "C:\\fake\\bin\\msedge.exe"
   const exec = (command, args, options) => {
     calls.push({ command, args, options })
-    return "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe\r\n    (Default)    REG_SZ    C:\\fake\\bin\\msedge.exe\r\n\r\n"
+    return Buffer.from("\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe\r\n    (Default)    REG_SZ    C:\\fake\\bin\\msedge.exe\r\n\r\n")
   }
   const found = registryAppPath("msedge.exe", { platform: "win32", exec, exists: (p) => p === exePath })
 
@@ -55,12 +55,49 @@ test("registryAppPath：reg 的 stderr 丢弃、不弹窗、带上限时；命�
     assert.deepEqual(call.options.stdio, ["ignore", "pipe", "ignore"], "stderr 必须丢掉（否则 56 行噪声）")
     assert.equal(call.options.windowsHide, true, "同步子进程必须 windowsHide")
     assert.equal(call.options.timeout, 5000)
-    assert.equal(call.options.encoding, "utf8")
+    assert.equal(call.options.encoding, "buffer", "必须按 buffer 读回再按 OEM 码页解码，utf8 会毁掉中文路径")
   }
 
   const offPlatform = []
   assert.equal(registryAppPath("chrome.exe", { platform: "darwin", exec: (...args) => offPlatform.push(args) }), "")
   assert.deepEqual(offPlatform, [])
+})
+
+test("registryAppPath：GBK 编码的中文路径按 OEM 码页解码后能找到（不再 U+FFFD 假阴性）", () => {
+  // 「中国」的 GBK 字节：D6 D0 B9 FA。若按 utf8 解码会产出 U+FFFD，exists() 永远 false。
+  const exePath = "C:\\Users\\中国\\msedge.exe"
+  const prefix = Buffer.from(
+    "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe\r\n    (Default)    REG_SZ    C:\\Users\\",
+    "binary"
+  )
+  const chinese = Buffer.from([0xd6, 0xd0, 0xb9, 0xfa])
+  const suffix = Buffer.from("\\msedge.exe\r\n\r\n", "binary")
+  const exec = () => Buffer.concat([prefix, chinese, suffix])
+  const found = registryAppPath("msedge.exe", { platform: "win32", exec, exists: (p) => p === exePath })
+  assert.equal(found, exePath, "GBK 字节必须解回真实中文路径，而不是 U+FFFD")
+})
+
+test("registryAppPath：REG_EXPAND_SZ 含 %VAR% 时展开、图标序号后缀剥掉、不切错 REG_SZ 子串", () => {
+  const exePath = "C:\\Program Files\\Edge\\msedge.exe"
+  const out = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe\r\n    (Default)    REG_EXPAND_SZ    %PROGRAMFILES%\\Edge\\msedge.exe\r\n\r\n"
+  const exec = () => Buffer.from(out)
+  const found = registryAppPath("msedge.exe", {
+    platform: "win32",
+    exec,
+    exists: (p) => p === exePath,
+  })
+  // 若仍用 split("REG_SZ") 会切出 "EXPAND_SZ %PROGRAMFILES%..." 而匹配不到
+  assert.equal(found, exePath)
+})
+
+test("registryAppPath：带引号路径与 ',3' 图标序号后缀被清洗", () => {
+  const exePath = "C:\\fake\\bin\\msedge.exe"
+  const out = Buffer.from(
+    '\r\n    (Default)    REG_SZ    "C:\\fake\\bin\\msedge.exe",3\r\n\r\n'
+  )
+  const exec = () => out
+  const found = registryAppPath("msedge.exe", { platform: "win32", exec, exists: (p) => p === exePath })
+  assert.equal(found, exePath)
 })
 
 test("findBrowser 先查静态候选：静态路径命中时一次注册表都不查", () => {
